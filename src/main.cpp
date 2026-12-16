@@ -1,6 +1,7 @@
 #include "Level.hpp"
 #include <SFML/Graphics.hpp>
 #include <iostream>
+#include <array>
 #include <stdexcept>
 
 class Game {
@@ -50,7 +51,7 @@ class Game {
         label("Stop the swarm before it crosses the line",{320,401},18,sf::Color::White);
         label("A / D   MOVE      SPACE   FIRE      P   PAUSE",{320,437},16,mint);
         label(s==State::Paused ? "P TO RESUME" : s==State::Ready ?
-            "ENTER TO LAUNCH" : "ENTER TO REPLAY",{320,483},22,sf::Color::White);
+            "ENTER OR CLICK TO LAUNCH" : "ENTER TO REPLAY",{320,483},22,sf::Color::White);
     }
     void draw() {
         window.clear();
@@ -85,14 +86,34 @@ class Game {
         overlay();
         window.display();
     }
+    std::array<bool,sf::Keyboard::KeyCount> down{};
+    bool mouseFire=false;
+    float targetX=320;
     void events() {
         sf::Event e{};
         using K=sf::Keyboard;
         while (window.pollEvent(e)) {
             if (e.type==sf::Event::Closed) window.close();
-            if (e.type==sf::Event::LostFocus && level.state==State::Playing) level.pause();
-            if (e.type!=sf::Event::KeyPressed) continue;
+            if (e.type==sf::Event::LostFocus) {
+                down.fill(false);
+                mouseFire=false;
+                if (level.state==State::Playing) level.pause();
+            }
+            if (e.type==sf::Event::MouseButtonPressed && e.mouseButton.button==sf::Mouse::Left) {
+                if (level.state==State::Paused) level.pause();
+                else if (level.state!=State::Playing) level.start();
+                mouseFire=true;
+                targetX=window.mapPixelToCoords({e.mouseButton.x,e.mouseButton.y}).x;
+            }
+            if (e.type==sf::Event::MouseButtonReleased && e.mouseButton.button==sf::Mouse::Left)
+                mouseFire=false;
+            if (e.type==sf::Event::MouseMoved && mouseFire)
+                targetX=window.mapPixelToCoords({e.mouseMove.x,e.mouseMove.y}).x;
+            if (e.type!=sf::Event::KeyPressed && e.type!=sf::Event::KeyReleased) continue;
             auto key=e.key.code;
+            if (key==K::Unknown) continue;
+            down[key]=e.type==sf::Event::KeyPressed;
+            if (!down[key]) continue;
             if (key==K::Escape) window.close();
             if (key==K::P) level.pause();
             if (key==K::Enter && level.state!=State::Playing && level.state!=State::Paused)
@@ -117,10 +138,12 @@ public:
             events();
             if (!window.isOpen()) break;
             elapsed+=std::min(0.1f,clock.restart().asSeconds());
-            auto down=[](K::Key key){ return K::isKeyPressed(key); };
-            int direction=(down(K::D)||down(K::Right))-(down(K::A)||down(K::Left));
+            int direction=(down[K::D]||down[K::Right])-(down[K::A]||down[K::Left]);
             while (elapsed>=tick) {
-                level.update(tick,direction,down(K::Space));
+                int move=direction;
+                if (mouseFire && !move)
+                    move=(targetX>level.player.pos.x+3)-(targetX<level.player.pos.x-3);
+                level.update(tick,move,down[K::Space] || mouseFire);
                 elapsed-=tick;
             }
             draw();
