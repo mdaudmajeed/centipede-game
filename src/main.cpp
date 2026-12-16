@@ -45,10 +45,9 @@ class Game {
         if (s==State::Playing) return;
         box({320,400},550,230,{8,12,39,240});
         box({320,285},550,3,mint);
-        std::string title=s==State::Ready ? "ORBIT BREAKER" : s==State::Paused ?
-            "PAUSED" : s==State::Won ? "ORBIT SECURED" : "GAME OVER";
-        label(title,{320,344},48,s==State::Lost ? pink : lime);
-        label("Stop the swarm before it crosses the line",{320,401},18,sf::Color::White);
+        std::string title=s==State::Ready ? "ORBIT BREAKER" : "PAUSED";
+        label(title,{320,344},48,lime);
+        label("ENDLESS   /   HEAD -3    BODY -1    ESC QUIT",{320,401},18,sf::Color::White);
         label("A / D   MOVE      SPACE   FIRE      P   PAUSE",{320,437},16,mint);
         label(s==State::Paused ? "P TO RESUME" : s==State::Ready ?
             "ENTER OR CLICK TO LAUNCH" : "ENTER TO REPLAY",{320,483},22,sf::Color::White);
@@ -61,28 +60,53 @@ class Game {
             float size=i ? 34 : 46;
             image(i ? body : head,level.bug.segment(i),size,size);
         }
-        if (level.alien.delay<=0) image(saucer,level.alien.pos,64,46);
-        for (auto p:level.bombs) { box(p,10,18,pink); box(p,4,12,sf::Color::White); }
+        const sf::Color violet{206,116,255}, gold{255,188,64};
+        for (const auto& a:level.aliens) {
+            if (a.delay>0) continue;
+            Point p=a.pos;
+            if (a.type==Species::Scout) image(saucer,p,64,46);
+            else {
+                bool tank=a.type==Species::Tank;
+                auto color=tank ? gold : violet;
+                for (int side:{-1,1}) {
+                    box({p.x+side*24,p.y},tank?18:7,tank?42:32,color);
+                    box({p.x+side*17,p.y+9},10,20,color);
+                }
+                box(p,38,30,color);
+                box(p,32,20,{21,10,51});
+                for (int eye:{-1,1}) box({p.x+eye*9,p.y},7,7,color);
+                for (int i=0;i<a.hp;++i)
+                    box({p.x+(i-(a.hp-1)/2.f)*11,p.y-29},8,4,color);
+            }
+        }
+        for (auto p:level.bombs) {
+            box(p,p.emp?16:10,18,p.emp?violet:pink);
+            box(p,4,12,sf::Color::White);
+        }
         for (auto shot:level.shots) {
             box(shot.pos,9,24,{38,255,225,65});
             box(shot.pos,4,18,mint);
         }
         for (auto p:level.pickups) {
             box(p,36,32,lime);
-            label("3X",p,20,{7,21,45});
+            label(p.source==Species::Scout ? "3X" : p.source==Species::Tank ? "SH" : "+1",p,20,{7,21,45});
         }
         auto& player=level.player;
-        if (player.shield<=0 || int(player.shield*12)%2)
+        if (player.shield<=0 || player.shield>1 || int(player.shield*12)%2)
             image(ship,player.pos,54,64);
         box({320,27},640,54,{5,9,30,235});
         label("SCORE "+std::to_string(level.score),{95,27},21,mint);
-        label("SECTOR 01",{320,27},18,sf::Color::White);
+        label("WAVE "+std::to_string(level.wave)+"  /  "+std::to_string(level.bug.count)+" HP",{320,27},18,sf::Color::White);
         label("HULL "+std::to_string(player.lives),{555,27},21,pink);
-        box({320,57},640*level.bug.count/13.f,4,lime);
+        box({320,57},640.f*level.bug.count/Centipede::length,4,lime);
         if (player.boost>0) {
             label("TRIPLE SHOT",{320,655},16,lime);
             box({320,673},player.boost*32,4,lime);
         }
+        if (player.slow>0) label("SLOWED",{100,655},16,violet);
+        if (player.shield>0) label("SHIELD",{540,655},16,gold);
+        if (level.notice>0)
+            label(level.repaired ? "REPAIRED  /  RETRY" : "WAVE CLEAR  +500",{320,603},24,mint);
         overlay();
         window.display();
     }
