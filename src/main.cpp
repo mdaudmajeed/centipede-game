@@ -40,22 +40,40 @@ class Game {
         text.setFillColor(color);
         window.draw(text);
     }
+    void gameOver() {
+        box({320,400},640,800,{3,5,20,120});
+        box({320,393},536,356,{9,13,38,248});
+        box({320,215},536,4,pink);
+        label("GAME OVER",{320,267},52,pink);
+        label(level.defeat==Defeat::Centipede ? "CENTIPEDE COLLISION" : "HULL DESTROYED",
+              {320,317},18,sf::Color::White);
+        box({320,345},454,1,{68,82,120});
+        label("SCORE",{160,379},16,mint);
+        label("WAVE",{320,379},16,mint);
+        label("BEST RUN",{480,379},16,mint);
+        label(std::to_string(level.score),{160,414},25,sf::Color::White);
+        label(std::to_string(level.wave),{320,414},25,sf::Color::White);
+        label(std::to_string(level.bestScore),{480,414},25,lime);
+        box({320,486},340,46,mint);
+        label("ENTER OR CLICK TO REPLAY",{320,486},19,{9,13,38});
+        label("ESC TO QUIT",{320,539},16,sf::Color::White);
+    }
     void overlay() {
         auto s=level.state;
         if (s==State::Playing) return;
+        if (s==State::GameOver) { gameOver(); return; }
         box({320,400},550,230,{8,12,39,240});
         box({320,285},550,3,mint);
         std::string title=s==State::Ready ? "ORBIT BREAKER" : "PAUSED";
         label(title,{320,344},48,lime);
         label("ENDLESS   /   HEAD -3    BODY -1    ESC QUIT",{320,401},18,sf::Color::White);
         label("A / D   MOVE      SPACE   FIRE      P   PAUSE",{320,437},16,mint);
-        label(s==State::Paused ? "P TO RESUME" : s==State::Ready ?
-            "ENTER OR CLICK TO LAUNCH" : "ENTER TO REPLAY",{320,483},22,sf::Color::White);
+        label(s==State::Paused ? "P TO RESUME" : "ENTER OR CLICK TO LAUNCH",{320,483},22,sf::Color::White);
     }
     void draw() {
         window.clear();
         image(space,{320,400},640,800);
-        for (int i=0;i<640;i+=16) box({float(i),690},9,2,pink);
+
         for (int i=level.bug.count-1;i>=0;--i) {
             float size=i ? 34 : 46;
             image(i ? body : head,level.bug.segment(i),size,size);
@@ -92,21 +110,28 @@ class Game {
             label(p.source==Species::Scout ? "3X" : p.source==Species::Tank ? "SH" : "+1",p,20,{7,21,45});
         }
         auto& player=level.player;
-        if (player.shield<=0 || player.shield>1 || int(player.shield*12)%2)
+        if (player.lives>0 && (player.shield<=0 || player.shield>1 || int(player.shield*12)%2))
             image(ship,player.pos,54,64);
         box({320,27},640,54,{5,9,30,235});
         label("SCORE "+std::to_string(level.score),{95,27},21,mint);
         label("WAVE "+std::to_string(level.wave)+"  /  "+std::to_string(level.bug.count)+" HP",{320,27},18,sf::Color::White);
         label("HULL "+std::to_string(player.lives),{555,27},21,pink);
         box({320,57},640.f*level.bug.count/Centipede::length,4,lime);
+        if (level.state==State::GameOver) {
+            overlay();
+            window.display();
+            return;
+        }
         if (player.boost>0) {
             label("TRIPLE SHOT",{320,655},16,lime);
             box({320,673},player.boost*32,4,lime);
         }
         if (player.slow>0) label("SLOWED",{100,655},16,violet);
         if (player.shield>0) label("SHIELD",{540,655},16,gold);
-        if (level.notice>0)
-            label(level.repaired ? "REPAIRED  /  RETRY" : "WAVE CLEAR  +500",{320,603},24,mint);
+        if (level.bug.segment(0).y>=620)
+            label("CONTACT IS FATAL",{320,595},19,pink);
+        else if (level.notice>0)
+            label("WAVE CLEAR  +500",{320,603},24,mint);
         overlay();
         window.display();
     }

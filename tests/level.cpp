@@ -30,16 +30,48 @@ int main() {
     assert(game.player.boost<=0);
 
     game.start();
+    game.score=1200;
     for (int i=0;i<3;++i) {
+        assert(game.state==State::Playing);
+        if (i==2) game.pickups.push_back({game.player.pos,Species::Jammer});
         game.player.shield=0;
         game.bombs.push_back({game.player.pos});
         game.update(dt,0,false);
     }
-    assert(game.repaired && game.player.lives==3 && game.wave==1);
+    assert(game.state==State::GameOver && game.player.lives==0);
+    assert(game.defeat==Defeat::Hull && game.bestScore==1200);
+    float when=game.time;
+    game.pause();
+    game.update(dt,1,true);
+    assert(game.time==when && game.score==1200 && game.state==State::GameOver);
+
     game.start();
+    assert(game.bestScore==1200 && game.score==0 && game.wave==1);
+    assert(game.player.lives==3 && game.defeat==Defeat::None && game.pickups.empty());
     game.aliens.clear();
-    for (int i=0;i<7000 && !game.repaired;++i) game.update(dt,0,false);
-    assert(game.repaired && game.bug.count==20);
+    game.player.shield=100;
+    game.player.lives=5;
+    for (int i=0;i<7000 && game.state==State::Playing;++i) game.update(dt,0,false);
+    assert(game.state==State::GameOver && game.defeat==Defeat::Centipede);
+    assert(game.player.lives==0 && game.bestScore==1200);
+    assert(game.bug.segment(0).y>690 && game.player.shield>0);
+
+    // Position the middle of the chain at ship height, well behind the head.
+    game.start();
+    game.bug.advance((14*624+450-570)/game.bug.speed(1),1);
+    game.player.pos.x=game.bug.segment(8).x;
+    assert(!game.player.pos.touches(game.bug.segment(0),50));
+    game.update(dt,0,false);
+    assert(game.defeat==Defeat::Centipede);
+
+    // A lethal alien shot on the last segment's destruction prevents respawn.
+    game.start();
+    game.player.lives=1;
+    game.bug.count=1;
+    game.shots.push_back({game.bug.segment(0),0});
+    game.bombs.push_back({game.player.pos});
+    game.update(dt,0,false);
+    assert(game.state==State::GameOver && game.wave==1 && game.bug.count==0);
 
     Centipede bug;
     assert(bug.hit(bug.segment(9))==100 && bug.count==19);
@@ -51,11 +83,13 @@ int main() {
     game.start();
     game.aliens.clear();
     for (int wave=1;wave<=100;++wave) {
+        float initialSpeed=game.bug.speed(game.wave);
         for (int i=0;i<7;++i) {
             auto p=game.bug.segment(0);
             game.shots.push_back({{p.x,p.y+5},0});
             game.update(dt,0,false);
         }
+        assert(game.bug.speed(game.wave)>initialSpeed);
         assert(game.wave==wave+1 && game.bug.count==20 && game.shots.empty());
     }
     game.start();

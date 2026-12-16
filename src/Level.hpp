@@ -35,9 +35,33 @@ public:
         int row = int(d/624);
         float offset = d - row*624;
         float x = std::min(offset,580.f);
-        return {row%2 ? 610-x : 30+x, 98 + row*44 + std::max(0.f,offset-580)};
+        // Turn back up after sweeping the ship's lane, then descend again.
+        int lane=14-std::abs(row%28-14);
+        float turn=std::max(0.f,offset-580);
+        return {row%2 ? 610-x : 30+x, 98+lane*44+(row%28<14 ? turn : -turn)};
     }
-    void advance(float dt, int wave) { distance += dt*(155 + (length-count)*6 + std::min(wave-1,12)*10); }
+    float speed(int wave) const {
+        // Smaller increases later on keep long runs playable.
+        float cleared=wave-1;
+        return 155 + 200*cleared/(25+cleared) + (length-count)*6;
+    }
+    void advance(float dt, int wave) { distance+=dt*speed(wave); }
+
+    bool touchesShip(Point ship) const {
+        // Cover the narrow nose and wider wings, excluding exhaust and empty corners.
+        for (int i=0;i<count;++i) {
+            Point p=segment(i);
+            float dx=std::abs(p.x-ship.x);
+            float dy=p.y-ship.y;
+            float radius=i==0 ? 21.f : 15.f;
+            auto overlaps=[&](float halfWidth, float top, float bottom) {
+                return std::hypot(std::max(0.f,dx-halfWidth),
+                                  dy-std::clamp(dy,top,bottom)) <= radius;
+            };
+            if (overlaps(6,-30,10) || overlaps(24,-5,15)) return true;
+        }
+        return false;
+    }
     int hit(Point p) {
         for (int i=0; i<count; ++i) {
             if (p.touches(segment(i),i==0 ? 22 : 17)) {
@@ -90,7 +114,8 @@ struct Saucer {
 };
 
 struct Shot { Point pos; float drift; };
-enum class State { Ready, Playing, Paused };
+enum class State { Ready, Playing, Paused, GameOver };
+enum class Defeat { None, Hull, Centipede };
 
 class Level {
     void fire() {
@@ -132,23 +157,33 @@ public:
     float time=0;
     int score=0, wave=1;
     float notice=0;
-    bool repaired=false;
+    Defeat defeat=Defeat::None;
+    int bestScore=0;
 
-    void nextWave(bool cleared) {
-        repaired=!cleared;
+private:
+    void endRun(Defeat reason) {
+        player.lives=0;
+        defeat=reason;
+        state=State::GameOver;
+        bestScore=std::max(bestScore,score);
+    }
+
+    void nextWave() {
         notice=1.5f;
-        if (cleared) { ++wave; score+=500; }
-        else {
-            score=std::max(0,score-500);
-            player=Player{};
-            player.shield=3;
-        }
+        ++wave;
+        score+=500;
         bug=Centipede{};
         shots.clear();
         bombs.clear();
     }
 
-    void start() { *this=Level{}; state=State::Playing; }
+public:
+    void start() {
+        int best=bestScore;
+        *this=Level{};
+        bestScore=best;
+        state=State::Playing;
+    }
     void pause() {
         if (state==State::Playing) state=State::Paused;
         else if (state==State::Paused) state=State::Playing;
@@ -157,13 +192,18 @@ public:
         if (state!=State::Playing) return;
         time+=dt;
         player.move(dt,direction);
-        if (shooting) fire();
+
         notice-=dt;
         bug.advance(dt,wave);
+        // Contact takes priority over shield, shots and repairs in the same tick.
+        if (bug.touchesShip(player.pos)) {
+            endRun(Defeat::Centipede);
+            return;
+        }
+        if (shooting) fire();
         for (auto& alien:aliens) alien.fly(dt,time,player.pos.x,bombs);
         shots.erase(std::remove_if(shots.begin(),shots.end(),
             [&](Shot& s){return impact(s,dt);}),shots.end());
-        if (!bug.count) { nextWave(true); return; }
         bombs.erase(std::remove_if(bombs.begin(),bombs.end(),[&](Bomb& p){
             p.x+=p.drift*dt;
             p.y+=245*dt;
@@ -174,6 +214,11 @@ public:
             }
             return true;
         }),bombs.end());
+        if (player.lives<=0) {
+            endRun(Defeat::Hull);
+            return;
+        }
+        if (!bug.count) nextWave();
         pickups.erase(std::remove_if(pickups.begin(),pickups.end(),[&](Pickup& p){
             p.y+=185*dt;
             if (!p.touches(player.pos,32)) return p.y>820;
@@ -185,6 +230,5 @@ public:
             }
             return true;
         }),pickups.end());
-        if (!player.lives || bug.segment(0).y>=690) nextWave(false);
     }
 };
