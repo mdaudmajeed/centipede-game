@@ -4,6 +4,27 @@ An endless arcade shooter built with C++17 and SFML 2.6. Steer a starfighter acr
 
 ![Orbit Breaker gameplay](preview.png)
 
+## Engineering highlights
+
+This C++17 project separates gameplay simulation from SFML rendering and input handling. It demonstrates object-oriented design, real-time state management, collision detection, fixed-timestep simulation, and regression testing.
+
+| Component | Responsibility |
+| --- | --- |
+| [Simulation](src/Level.hpp) | Entity behavior, movement, collisions, scoring and wave progression |
+| [Application](src/main.cpp) | Window, input events, graphics, HUD and game loop |
+| [Regression tests](tests/level.cpp) | Headless assertions covering gameplay behavior and edge cases |
+| [Build configuration](Makefile) | Compilation, execution, testing and cleanup |
+
+## Testing
+
+Run `make test` from the repository root with a C++17 compiler. The tests do not require SFML or a graphical display. Coverage includes pause/resume, player movement, power-up expiration, fatal collisions, replay state, segment damage and 100 consecutive wave transitions.
+
+Run `make clean` to remove generated executables.
+
+## Scope and limitations
+
+This is a local desktop game, not a networked application. Best scores are retained only for the current session. The current rendering code targets SFML 2.x rather than SFML 3. Artwork was generated with AI assistance; the project also uses AI-assisted development.
+
 ## Play
 
 | Key | Action |
@@ -53,7 +74,7 @@ make run
 
 Use SFML 2.x. SFML 3 has a different API.
 
-## Code guide
+## Implementation details
 
 - **src/Level.hpp** contains the simulation. Player manages movement and cooldowns. Centipede samples a zigzag path at fixed distances so each segment follows the head around corners. Saucer aims at the ship's position when firing. Level resolves collisions and state changes.
 - **src/main.cpp** contains Game, which loads PNG textures, handles keyboard input, draws the HUD and advances the simulation at a fixed 120 ticks per second.
